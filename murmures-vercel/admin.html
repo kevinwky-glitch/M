@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin – MurMures</title>
+  <style>
+    :root{--ivory:#F8F1E7;--warm-brown:#3E2F20;--copper:#E9A86E;--danger:#dc3545;}
+    *{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif;}
+    body{background:#f5f5f5;color:var(--warm-brown);}
+    .login-container{position:fixed;inset:0;background:linear-gradient(135deg,var(--copper),var(--warm-brown));display:flex;align-items:center;justify-content:center;z-index:9999;}
+    .login-box{background:var(--ivory);padding:2rem;border-radius:15px;width:90%;max-width:400px;text-align:center;}
+    .login-box h2{margin-bottom:1.5rem;}
+    .form-group{margin-bottom:1rem;text-align:left;}
+    label{display:block;margin-bottom:.5rem;font-weight:500;}
+    input{width:100%;padding:.75rem;border:2px solid #ddd;border-radius:8px;}
+    input:focus{border-color:var(--copper);outline:none;}
+    .btn{padding:.75rem 1.5rem;border:none;border-radius:8px;cursor:pointer;font-size:1rem;text-decoration:none;display:inline-block;text-align:center;}
+    .btn-primary{background:var(--copper);color:var(--white);width:100%;}
+    .btn-danger{background:var(--danger);color:var(--white);}
+    .admin-header{background:var(--ivory);padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center;box-shadow:0 2px 10px rgba(0,0,0,.1);}
+    .admin-content{padding:2rem;max-width:1200px;margin:0 auto;}
+    .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;}
+    .stat-card{background:var(--ivory);padding:1.5rem;border-radius:15px;text-align:center;box-shadow:0 5px 15px rgba(0,0,0,.1);}
+    .stat-number{font-size:2rem;font-weight:bold;color:var(--copper);}
+    .card{background:var(--ivory);padding:2rem;border-radius:15px;margin-bottom:2rem;box-shadow:0 5px 15px rgba(0,0,0,.1);}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;}
+    .upload-area{border:3px dashed #ddd;padding:2rem;text-align:center;border-radius:10px;cursor:pointer;transition:.3s;}
+    .upload-area:hover{border-color:var(--copper);background:#f9f9f9;}
+    .image-preview{margin-top:1rem;text-align:center;}
+    .image-preview img{max-width:200px;border-radius:10px;}
+    .artworks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:2rem;margin-top:2rem;}
+    .artwork-card{background:var(--ivory);border-radius:15px;overflow:hidden;box-shadow:0 5px 15px rgba(0,0,0,.1);}
+    .artwork-image{width:100%;height:200px;object-fit:cover;}
+    .artwork-info{padding:1.5rem;}
+    .artwork-actions{display:flex;gap:1rem;padding:0 1.5rem 1.5rem;}
+    .hidden{display:none!important;}
+  </style>
+</head>
+<body>
+  <div id="loginScreen" class="login-container">
+    <div class="login-box">
+      <h2>Connexion Admin</h2>
+      <form id="loginForm">
+        <div class="form-group"><label>Mot de passe</label><input type="password" id="password" placeholder="Entrez le mot de passe" required></div>
+        <button type="submit" class="btn btn-primary">Se connecter</button>
+        <p id="errorMsg" class="hidden" style="color:var(--danger);margin-top:1rem;">Mot de passe incorrect</p>
+      </form>
+    </div>
+  </div>
+
+  <div id="adminPanel" class="hidden">
+    <header class="admin-header">
+      <h1>Panel Administrateur – MurMures</h1>
+      <button onclick="logout()" class="btn btn-danger">Déconnexion</button>
+    </header>
+
+    <div class="admin-content">
+      <div class="stats-grid">
+        <div class="stat-card"><h3>Total Œuvres</h3><div class="stat-number" id="totalArtworks">0</div></div>
+        <div class="stat-card"><h3>Vues Totales</h3><div class="stat-number" id="totalViews">0</div></div>
+        <div class="stat-card"><h3>Commandes</h3><div class="stat-number" id="totalOrders">0</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Ajouter une nouvelle œuvre</h2>
+        <form id="addArtworkForm" style="margin-top:1.5rem;">
+          <div class="form-grid">
+            <div class="form-group"><label>Titre *</label><input type="text" id="title" required></div>
+            <div class="form-group"><label>Prix (FCFA) *</label><input type="number" id="price" required></div>
+          </div>
+          <div class="form-group"><label>Description *</label><input type="text" id="description" required></div>
+          <div class="form-group">
+            <label>Image *</label>
+            <div id="uploadArea" class="upload-area"><p>📸 Glissez-déposez une image ici ou cliquez pour sélectionner</p><input type="file" id="imageInput" accept="image/*" style="display:none;"></div>
+            <div id="imagePreview" class="image-preview hidden"><img id="previewImg" alt="Preview"></div>
+          </div>
+          <button type="submit" class="btn btn-primary">➕ Ajouter l'œuvre</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Œuvres existantes</h2>
+        <div id="artworksList" class="artworks-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ADMIN_PASSWORD = 'GENESIS26';
+    let isAuthenticated = false;
+    let currentImageData = '';
+
+    if (localStorage.getItem('murmures_admin_auth')) {
+      isAuthenticated = true;
+      showAdminPanel();
+    }
+    document.getElementById('loginForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const pwd = document.getElementById('password').value;
+      if (pwd === ADMIN_PASSWORD) {
+        isAuthenticated = true;
+        localStorage.setItem('murmures_admin_auth', 'true');
+        showAdminPanel();
+      } else {
+        document.getElementById('errorMsg').classList.remove('hidden');
+      }
+    });
+    function logout() {
+      isAuthenticated = false;
+      localStorage.removeItem('murmures_admin_auth');
+      location.reload();
+    }
+    function showAdminPanel() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('adminPanel').classList.remove('hidden');
+      loadArtworks();
+      updateStats();
+    }
+
+    /* ----------  GESTION DES IMAGES  ---------- */
+    const uploadArea = document.getElementById('uploadArea');
+    const imageInput = document.getElementById('imageInput');
+    const imagePreview = document.getElementById('imagePreview');
+    const previewImg = document.getElementById('previewImg');
+    uploadArea.addEventListener('click', () => imageInput.click());
+    uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+    uploadArea.addEventListener('drop', e => {
+      e.preventDefault();
+      uploadArea.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleImage(e.dataTransfer.files[0]);
+    });
+    imageInput.addEventListener('change', e => { if (e.target.files.length) handleImage(e.target.files[0]); });
+    function handleImage(file) {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = e => { currentImageData = e.target.result; previewImg.src = currentImageData; imagePreview.classList.remove('hidden'); };
+      reader.readAsDataURL(file);
+    }
+
+    /* ----------  CRUD VIA API VERCEL (Neon)  ---------- */
+    async function loadArtworks() {
+      const res = await fetch('/api/getArtworks');
+      const rows = await res.json();
+      renderArtworksList(rows);
+    }
+    function renderArtworksList(artworks) {
+      const container = document.getElementById('artworksList');
+      container.innerHTML = artworks.map(art => `
+        <div class="artwork-card">
+          <img src="${art.image}" alt="${art.title}" class="artwork-image">
+          <div class="artwork-info"><h3>${art.title}</h3><p>${art.description}</p><p style="color:var(--copper);font-weight:bold;font-size:1.2rem;">${art.price}</p></div>
+          <div class="artwork-actions">
+            <button onclick="editArtwork(${art.id})" class="btn btn-primary" style="flex:1;">✏️ Modifier</button>
+            <button onclick="deleteArtwork(${art.id})" class="btn btn-danger" style="flex:1;">🗑️ Supprimer</button>
+          </div>
+        </div>
+      `).join('');
+    }
+    async function addArtwork(artwork) {
+      await fetch('/api/addArtwork', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(artwork)
+      });
+    }
+    async function deleteArtwork(id) {
+      if (!confirm('Êtes-vous sûr de vouloir supprimer cette œuvre ?')) return;
+      await fetch('/api/deleteArtwork', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      loadArtworks(); updateStats();
+    }
+    async function editArtwork(id) {
+      const res = await fetch('/api/getArtworks');
+      const rows = await res.json();
+      const art = rows.find(a => a.id === id);
+      if (!art) return;
+      const newTitle = prompt('Nouveau titre :', art.title);
+      const newPrice = prompt('Nouveau prix (FCFA) :', art.price.replace(' FCFA', ''));
+      const newDesc = prompt('Nouvelle description :', art.description);
+      if (newTitle && newPrice && newDesc) {
+        await fetch('/api/updateArtwork', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, title: newTitle, price: newPrice + ' FCFA', description: newDesc })
+        });
+        loadArtworks();
+      }
+    }
+
+    /* ----------  FORMULAIRE D'AJOUT  ---------- */
+    document.getElementById('addArtworkForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!currentImageData) { alert('Veuillez sélectionner une image'); return; }
+      await addArtwork({
+        title: document.getElementById('title').value,
+        description: document.getElementById('description').value,
+        price: document.getElementById('price').value + ' FCFA',
+        image: currentImageData
+      });
+      e.target.reset();
+      imagePreview.classList.add('hidden');
+      currentImageData = '';
+      alert('✅ Œuvre ajoutée avec succès !');
+      loadArtworks(); updateStats();
+    });
+
+    /* ----------  STATISTIQUES  ---------- */
+    async function updateStats() {
+      const rows = await (await fetch('/api/getArtworks')).json();
+      document.getElementById('totalArtworks').textContent = rows.length;
+      document.getElementById('totalViews').textContent = rows.reduce((s, a) => s + (a.views || 0), 0);
+      document.getElementById('totalOrders').textContent = rows.reduce((s, a) => s + (a.sales || 0), 0);
+    }
+  </script>
+</body>
+</html>
